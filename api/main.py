@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import FastAPI, Query
+from fastapi import Body, FastAPI, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -605,6 +605,36 @@ def tab_map(date_param: Optional[str] = Query(None, alias="date")):
     except Exception as e:
         return {"ok": False, "date": d.isoformat(),
                 "error": f"{type(e).__name__}: {e}"}
+
+
+@app.post("/ingest-odds")
+def ingest_odds(payload: dict = Body(...),
+                x_ingest_token: Optional[str] = Header(None)):
+    """Store prices swept OFF-BOX (the Pi's Ladbrokes sweep) into
+    racenet_odds, so /odds-latest serves them to every existing consumer.
+    Racenet replacement, 2026-10-26: their index 302-blocks our IPs, and
+    Ladbrokes is the price of record anyway.
+
+    Auth: X-Ingest-Token must equal env ODDS_INGEST_TOKEN. Fail-closed:
+    unset env means the endpoint is off (503), never open."""
+    import os
+    from datetime import date as _date
+    from .racenet_odds import store_rows
+    expected = os.environ.get("ODDS_INGEST_TOKEN")
+    if not expected:
+        return JSONResponse({"ok": False, "error": "ingest disabled (no ODDS_INGEST_TOKEN)"}, status_code=503)
+    if x_ingest_token != expected:
+        return JSONResponse({"ok": False, "error": "bad token"}, status_code=403)
+    try:
+        d = _date.fromisoformat(str(payload.get("date")))
+    except (TypeError, ValueError):
+        return JSONResponse({"ok": False, "error": "bad/missing date"}, status_code=400)
+    rows = payload.get("rows") or []
+    if not isinstance(rows, list):
+        return JSONResponse({"ok": False, "error": "rows must be a list"}, status_code=400)
+    book = str(payload.get("book") or "external")
+    stored = store_rows(d, rows, book)
+    return {"ok": True, "date": d.isoformat(), "received": len(rows), "stored": stored}
 
 
 @app.get("/odds-latest")

@@ -224,3 +224,38 @@ def latest_odds(meeting_date: date, tick: str = "last") -> List[Dict]:
         return [dict(r) for r in rows]
     finally:
         session.close()
+
+
+def store_rows(meeting_date: date, rows: List[Dict], book: str) -> int:
+    """Insert externally-swept prices (e.g. the Pi's Ladbrokes sweep) into
+    racenet_odds, so /odds-latest keeps serving every consumer unchanged
+    after Racenet itself went dark (hard 302 block from 2026-10-23).
+
+    Rows: {track, race_no, tab_no, horse?, price}. Rejects junk rather
+    than guessing; returns the number actually stored."""
+    session = SessionLocal()
+    stored = 0
+    try:
+        _ensure_table(session)
+        for r in rows[:5000]:
+            try:
+                track = str(r["track"]).strip()
+                race_no = int(r["race_no"])
+                tab_no = int(r["tab_no"])
+                price = float(r["price"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not track or race_no < 1 or tab_no < 1 or price <= 1.01:
+                continue
+            session.execute(text("""
+                INSERT INTO racenet_odds
+                    (meeting_date, track, race_no, tab_no, horse, book, price)
+                VALUES (:d, :t, :r, :n, :h, :b, :p)"""),
+                {"d": meeting_date.isoformat(), "t": track, "r": race_no,
+                 "n": tab_no, "h": (str(r.get("horse") or "")[:80] or None),
+                 "b": book[:40], "p": round(price, 2)})
+            stored += 1
+        session.commit()
+        return stored
+    finally:
+        session.close()
