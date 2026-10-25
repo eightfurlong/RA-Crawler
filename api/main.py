@@ -619,6 +619,9 @@ def ingest_odds(payload: dict = Body(...),
     unset env means the endpoint is off (503), never open."""
     import os
     from datetime import date as _date
+
+    from fastapi.responses import JSONResponse
+
     from .racenet_odds import store_rows
     expected = os.environ.get("ODDS_INGEST_TOKEN")
     if not expected:
