@@ -8,7 +8,7 @@ SEED_VER_FILE="$APP_ROOT/data/seed.version"
 RUN_DB="/data/racing.db"
 RUN_VER_FILE="/data/.seed_version"
 
-echo "[start] DATABASE_URL=${DATABASE_URL:-<unset>}"
+if [ -n "${DATABASE_URL:-}" ]; then echo "[start] DATABASE_URL is set"; else echo "[start] DATABASE_URL unset"; fi
 
 # If we're NOT using sqlite, run schema migrations and start
 if [[ "${DATABASE_URL:-}" != sqlite:* ]]; then

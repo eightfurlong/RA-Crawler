@@ -3,7 +3,7 @@
 set -euo pipefail
 
 echo "[daily.sh] Start $(date -Is)"
-echo "[daily.sh] DATABASE_URL=${DATABASE_URL:-unset}"
+if [ -n "${DATABASE_URL:-}" ]; then echo "[daily.sh] DATABASE_URL is set"; else echo "[daily.sh] DATABASE_URL unset"; fi
 
 # Only bother with /data/racing.db when using sqlite
 if [[ "${DATABASE_URL:-}" == sqlite:* ]]; then

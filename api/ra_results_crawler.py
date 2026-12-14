@@ -5,6 +5,7 @@ from datetime import date
 from typing import Iterable, Mapping, Any, List, Optional
 
 import re
+import time
 import requests
 from bs4 import BeautifulSoup
 
@@ -103,9 +104,26 @@ class RAResultsCrawler:
 
         print(f"[RAResultsCrawler] Fetching results from {url}")
 
-        resp = scraper_get(url, timeout=30)
-        resp.raise_for_status()
-        html = resp.text
+        # 2026-12-15: one 30s proxy timeout used to drop the whole meeting
+        # for good (11-14 Dec lost 13 meetings that way). Three tries, a
+        # longer read timeout, short pause between.
+        html = None
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, 4):
+            try:
+                resp = scraper_get(url, timeout=60)
+                resp.raise_for_status()
+                html = resp.text
+                break
+            except Exception as exc:
+                last_exc = exc
+                print(
+                    f"[RAResultsCrawler] fetch attempt {attempt}/3 failed for "
+                    f"{state}/{track}: {type(exc).__name__}"
+                )
+                time.sleep(5 * attempt)
+        if html is None:
+            raise last_exc  # caught per meeting in fetch_for_date
 
         results = self._parse_meeting_results_html(html, meeting_date, state, track)
         print(
